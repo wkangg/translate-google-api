@@ -245,6 +245,12 @@ export async function translate(text: string, options: TranslateOptions = {}): P
     }
 
     if (!response.ok) {
+        // Release the connection: Node.js keeps an unread body's connection open until garbage collection
+        try {
+            await response.body?.cancel();
+        } catch {
+            // The BAD_RESPONSE error below matters more than a failed cancel
+        }
         throw new TranslateError(`Google Translate returned HTTP ${response.status}`, 'BAD_RESPONSE');
     }
 
