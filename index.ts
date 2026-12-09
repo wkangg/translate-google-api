@@ -263,5 +263,6 @@ export async function translate(text: string, options: TranslateOptions = {}): P
     return parseResponse(body);
 }
 
+export { tts, ttsUrls, type TtsOptions, type TtsUrlOptions } from './tts.js';
 export { getCode, isSupported, langs } from './util/language.js';
 export { TranslateError, type TranslateErrorCode } from './errors.js';
