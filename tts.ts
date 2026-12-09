@@ -63,11 +63,18 @@ export const tts = async (text: string, options: TtsOptions): Promise<Uint8Array
             throw new TranslateError('Unable to reach Google Translate', 'BAD_NETWORK', { cause: error });
         }
 
-        if (!response.ok) {
-            throw new TranslateError(`Google Translate returned HTTP ${response.status}`, 'BAD_RESPONSE');
-        }
-        if (!response.headers.get('content-type')?.startsWith('audio/')) {
-            throw new TranslateError('Google Translate returned a non-audio response', 'BAD_RESPONSE');
+        const isAudio = response.headers.get('content-type')?.startsWith('audio/') ?? false;
+        if (!isAudio || !response.ok) {
+            // Release the connection: Node.js keeps an unread body's connection open until garbage collection
+            try {
+                await response.body?.cancel();
+            } catch {
+                // The BAD_RESPONSE error below matters more than a failed cancel
+            }
+            throw new TranslateError(
+                response.ok ? 'Google Translate returned a non-audio response' : `Google Translate returned HTTP ${response.status}`,
+                'BAD_RESPONSE'
+            );
         }
 
         try {

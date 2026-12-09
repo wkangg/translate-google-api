@@ -193,16 +193,27 @@ describe('tts', () => {
         expect(fetchMock).not.toHaveBeenCalled();
     });
 
-    test('throws BAD_RESPONSE for HTTP errors and non-audio responses', async () => {
-        globalThis.fetch = mock(() => Promise.resolve(new Response('Not found', { status: 404 }))) as unknown as typeof fetch;
+    test('throws BAD_RESPONSE for HTTP errors and non-audio responses, cancelling the body', async () => {
+        let cancelled = 0;
+        const respond = (init: ResponseInit) => {
+            const body = new ReadableStream({
+                cancel: () => {
+                    cancelled++;
+                }
+            });
+            globalThis.fetch = mock(() => Promise.resolve(new Response(body, init))) as unknown as typeof fetch;
+        };
+
+        respond({ status: 404 });
         expect(await getRejection(tts('Hello', { lang: 'en' }))).toEqual(
             expect.objectContaining({ name: 'TranslateError', code: 'BAD_RESPONSE', message: 'Google Translate returned HTTP 404' })
         );
 
-        globalThis.fetch = mock(() => Promise.resolve(new Response('<html>', { headers: { 'content-type': 'text/html' } }))) as unknown as typeof fetch;
+        respond({ headers: { 'content-type': 'text/html' } });
         expect(await getRejection(tts('Hello', { lang: 'en' }))).toEqual(
-            expect.objectContaining({ name: 'TranslateError', code: 'BAD_RESPONSE' })
+            expect.objectContaining({ name: 'TranslateError', code: 'BAD_RESPONSE', message: 'Google Translate returned a non-audio response' })
         );
+        expect(cancelled).toBe(2);
     });
 
     test('throws BAD_NETWORK when fetch fails', async () => {

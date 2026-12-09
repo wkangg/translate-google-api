@@ -188,6 +188,8 @@ export const speak = async (text: string, lang: string) => {
         await new Promise<void>((resolve, reject) => {
             interrupt = () => {
                 stopped = true;
+                // Resolving doesn't stop the sound, e.g. when the new call has blank text
+                audio.pause();
                 resolve();
             };
             audio.onended = () => resolve();
