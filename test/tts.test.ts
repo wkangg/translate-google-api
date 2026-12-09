@@ -63,6 +63,28 @@ describe('splitText', () => {
         expect(chunks.join('')).toBe(family.repeat(30));
     });
 
+    test('cuts a cluster longer than the limit without splitting a surrogate pair', () => {
+        const cluster = '😀\u{200D}'.repeat(67) + '😀';
+        const chunks = splitText(cluster);
+        expect(chunks.join('')).toBe(cluster);
+        for (const chunk of chunks) {
+            expect(chunk.length).toBeLessThanOrEqual(TTS_MAX_LENGTH);
+            expect(chunk).not.toMatch(/[\uD800-\uDBFF]$|^[\uDC00-\uDFFF]/);
+        }
+    });
+
+    test('drops whitespace between chunks without detaching a combining mark', () => {
+        expect(splitText('a'.repeat(199) + ' \u{301}b')).toEqual(['a'.repeat(199), ' \u{301}b']);
+        expect(splitText('a'.repeat(199) + '\r\n\r\nb')).toEqual(['a'.repeat(199), 'b']);
+    });
+
+    test('cuts after a line break even when the next line has no space before it', () => {
+        const text = Array.from({ length: 30 }, (_, index) => `line number ${index} without punctuation`).join('\n');
+        const chunks = splitText(text);
+        expect(chunks.length).toBeGreaterThan(1);
+        for (const chunk of chunks) expect(chunk).toMatch(/^line number \d+ .*without punctuation$/s);
+    });
+
     test('splits Khmer at the khan (។) without needing a space', () => {
         const text = 'ខ្ញុំស្រឡាញ់អ្នកណាស់។ថ្ងៃនេះអាកាសធាតុល្អណាស់។';
         expect(splitText(text, 30)).toEqual(['ខ្ញុំស្រឡាញ់អ្នកណាស់។', 'ថ្ងៃនេះអាកាសធាតុល្អណាស់។']);
