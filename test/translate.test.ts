@@ -275,7 +275,8 @@ describe('translate', () => {
             [
                 ['Hello. ', '你好。', null, null, 10],
                 ['World.', '世界。', null, null, 10],
-                [null, null, 'Hello. World.', 'Nǐ hǎo. Shìjiè.']
+                [],
+                [null, null, null, 'Nǐ hǎo. Shìjiè.']
             ],
             null,
             'zh-CN'
@@ -286,6 +287,8 @@ describe('translate', () => {
 
         expect(result.text).toBe('Hello. World.');
         expect(result.from.language.iso).toBe('zh-CN');
+        expect(result.pronunciation).toBeUndefined();
+        expect(result.from.pronunciation).toBe('Nǐ hǎo. Shìjiè.');
     });
 
     test('rethrows the abort reason when the signal aborts while reading the body', async () => {
@@ -336,11 +339,12 @@ describe('translate', () => {
             text: 'រាំ',
             pronunciation: 'roam',
             dictionary: [
-                { partOfSpeech: 'verb', entries: [{ word: 'រាម', reverseTranslations: ['dance'], score: 0.08 }] },
-                { partOfSpeech: 'noun', entries: [{ word: 'ការរាម', reverseTranslations: ['dance'] }] }
+                { partOfSpeech: 'verb', baseForm: 'dance', entries: [{ word: 'រាម', reverseTranslations: ['dance'], score: 0.08 }] },
+                { partOfSpeech: 'noun', baseForm: 'dance', entries: [{ word: 'ការរាម', reverseTranslations: ['dance'] }] }
             ],
             definitions: [{
                 partOfSpeech: 'verb',
+                baseForm: 'dance',
                 definitions: [
                     { text: 'move rhythmically to music.', example: 'they danced' },
                     { text: 'move in a quick and lively way.' }
@@ -365,6 +369,45 @@ describe('translate', () => {
         globalThis.fetch = fetchMock as unknown as typeof fetch;
 
         const error = await getRejection(translate('Hello', { hl: 'Klingon' }));
+        expect(error).toEqual(
+            expect.objectContaining({ code: 400, name: 'TranslateError' })
+        );
+        expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    test('omits dictionary data that is empty or malformed', async () => {
+        const body = [
+            [['Bonjour', 'Hello'], [null, null, '', '']],
+            [[null], ['verb', null, [[1], ['', ['x']]]], ['noun', null, null]],
+            'en',
+            null, null, null, null, null, null, null, null, null,
+            [['verb', null], ['noun', [[null], ['', 'id', 'example']]]],
+            [[null, [42], ['<b></b>']]]
+        ];
+        installFetch(Response.json(body));
+
+        const result = await translate('Hello', { to: 'fr' });
+
+        expect(result).toEqual({
+            text: 'Bonjour',
+            from: { language: { iso: 'en' }, text: { value: '' } }
+        });
+    });
+
+    test('defaults the label language to the target language', async () => {
+        const fetchMock = installFetch(Response.json(responseBody));
+
+        await translate('Hello', { to: 'fr' });
+
+        const [input] = fetchMock.mock.calls[0]!;
+        expect(new URL(input instanceof Request ? input.url : input).searchParams.get('hl')).toBe('fr');
+    });
+
+    test('rejects an automatic label language before making a request', async () => {
+        const fetchMock = mock(() => Promise.resolve(new Response()));
+        globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+        const error = await getRejection(translate('Hello', { hl: 'auto' }));
         expect(error).toEqual(
             expect.objectContaining({ code: 400, name: 'TranslateError' })
         );

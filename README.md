@@ -32,18 +32,20 @@ console.log(result.text); // Quelle heure est-il ?
 ```ts
 interface TranslationResult {
     text: string;
-    pronunciation?: string; // romanization of the translation
+    pronunciation?: string; // romanization or phonetic spelling of the translation
     dictionary?: {
         partOfSpeech: string;
+        baseForm?: string; // the word Google looked up, e.g. 'run' for 'ran'
         entries: { word: string; reverseTranslations: string[]; score?: number }[];
     }[];
     definitions?: {
         partOfSpeech: string;
+        baseForm?: string;
         definitions: { text: string; example?: string }[];
     }[];
     examples?: string[];
     from: {
-        pronunciation?: string; // romanization of the source text
+        pronunciation?: string; // romanization or phonetic spelling of the source text
         language: {
             iso: string;
             didYouMean?: string;
@@ -57,14 +59,17 @@ interface TranslationResult {
 }
 ```
 
-Romanizations are included when the source or target uses a non-Latin script. Dictionary entries,
-definitions, and examples are included for single words and short phrases:
+Each optional field is present only when Google returns it. Pronunciations are romanizations for
+non-Latin scripts and can be phonetic spellings for English. Dictionary entries, definitions, and
+examples are available for single words and short phrases in languages Google has dictionary data for:
 
 ```ts
 const result = await translate('dance', { to: 'km', hl: 'en' });
 result.pronunciation; // 'roam'
 result.from.pronunciation; // 'dans'
-result.dictionary?.[0]; // { partOfSpeech: 'verb', entries: [{ word: 'រាម', reverseTranslations: ['dance'], score: 0.08 }] }
+result.dictionary?.[0];
+// { partOfSpeech: 'verb', baseForm: 'dance',
+//   entries: [{ word: 'រាម', reverseTranslations: ['dance'], score: 0.082085 }] }
 result.definitions?.[0]?.definitions[0];
 // { text: 'move rhythmically to music, typically following a set sequence of steps.',
 //   example: 'their cheeks were pressed together as they danced' }

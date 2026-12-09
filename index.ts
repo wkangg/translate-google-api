@@ -24,8 +24,10 @@ export interface DictionaryEntry {
 }
 
 export interface DictionaryGroup {
-    /** Part of speech, in the `hl` language */
+    /** Part of speech, in the `hl` language. Empty when Google gives none */
     partOfSpeech: string;
+    /** The word Google looked up, which can differ from the input, e.g. `run` for `ran` */
+    baseForm?: string;
     entries: DictionaryEntry[];
 }
 
@@ -35,23 +37,25 @@ export interface Definition {
 }
 
 export interface DefinitionGroup {
-    /** Part of speech, in the `hl` language */
+    /** Part of speech, in the `hl` language. Empty when Google gives none */
     partOfSpeech: string;
+    /** The word Google looked up, which can differ from the input, e.g. `run` for `ran` */
+    baseForm?: string;
     definitions: Definition[];
 }
 
 export interface TranslationResult {
     text: string;
-    /** Romanization of the translation, when Google provides one */
+    /** Romanization or phonetic spelling of the translation, when Google provides one */
     pronunciation?: string;
     /** Alternative translations grouped by part of speech (single words and short phrases) */
     dictionary?: DictionaryGroup[];
     /** Source-language definitions grouped by part of speech */
     definitions?: DefinitionGroup[];
-    /** Source-language example sentences */
+    /** Source-language example sentences, in no fixed order */
     examples?: string[];
     from: {
-        /** Romanization of the source text, when Google provides one */
+        /** Romanization or phonetic spelling of the source text, when Google provides one */
         pronunciation?: string;
         language: {
             iso: string;
@@ -70,43 +74,47 @@ const isString = (value: unknown): value is string => typeof value === 'string';
 const getText = (value: unknown): string | undefined => value !== '' && isString(value) ? value : undefined;
 const stripTags = (value: string): string => value.replaceAll(/<\/?b>/g, '');
 
-const parseDictionary = (value: unknown): DictionaryGroup[] => getArray(value)
-    .map(item => getArray(item))
-    .filter(group => isString(group[0]))
-    .map(group => ({
-        partOfSpeech: group[0] as string,
-        entries: getArray(group[2])
-            .map(item => getArray(item))
-            .filter(entry => isString(entry[0]))
-            .map(entry => {
-                const result: DictionaryEntry = {
-                    word: entry[0] as string,
-                    reverseTranslations: getArray(entry[1]).filter(isString)
-                };
-                if (typeof entry[3] === 'number') result.score = entry[3];
-                return result;
-            })
-    }));
+const parseGroups = <Key extends string, Item>(
+    value: unknown,
+    itemsIndex: number,
+    baseFormIndex: number,
+    key: Key,
+    parseItem: (item: unknown[]) => Item | undefined
+) => getArray(value).flatMap(item => {
+    const group = getArray(item);
+    if (!isString(group[0])) return [];
+    const items = getArray(group[itemsIndex])
+        .map(child => parseItem(getArray(child)))
+        .filter(child => child !== undefined);
+    if (items.length === 0) return [];
+    const result = { partOfSpeech: group[0], [key]: items } as { partOfSpeech: string; baseForm?: string } & Record<Key, Item[]>;
+    const baseForm = getText(group[baseFormIndex]);
+    if (baseForm) result.baseForm = baseForm;
+    return [result];
+});
 
-const parseDefinitions = (value: unknown): DefinitionGroup[] => getArray(value)
-    .map(item => getArray(item))
-    .filter(group => isString(group[0]))
-    .map(group => ({
-        partOfSpeech: group[0] as string,
-        definitions: getArray(group[1])
-            .map(item => getArray(item))
-            .filter(definition => isString(definition[0]))
-            .map(definition => {
-                const result: Definition = { text: definition[0] as string };
-                if (isString(definition[2])) result.example = definition[2];
-                return result;
-            })
-    }));
+const parseDictionary = (value: unknown): DictionaryGroup[] => parseGroups(value, 2, 3, 'entries', entry => {
+    const word = getText(entry[0]);
+    if (!word) return;
+    const result: DictionaryEntry = { word, reverseTranslations: getArray(entry[1]).filter(isString) };
+    if (typeof entry[3] === 'number') result.score = entry[3];
+    return result;
+});
+
+const parseDefinitions = (value: unknown): DefinitionGroup[] => parseGroups(value, 1, 2, 'definitions', definition => {
+    const text = getText(definition[0]);
+    if (!text) return;
+    const result: Definition = { text };
+    const example = getText(definition[2]);
+    if (example) result.example = example;
+    return result;
+});
 
 const parseExamples = (value: unknown): string[] => getArray(getArray(value)[0])
     .map(example => getArray(example)[0])
     .filter(isString)
-    .map(example => stripTags(example));
+    .map(example => stripTags(example))
+    .filter(example => example !== '');
 
 const hasValidTranslationSegments = (body: unknown[]): boolean => {
     const segments = body[0];
@@ -141,7 +149,10 @@ const parseResponse = (body: unknown[]): TranslationResult => {
     };
 
     // The romanization segment has no translated text and comes after the sentence segments
-    const romanization = getArray(segments.find(segment => !isString(getArray(segment)[0])));
+    const romanization = getArray(segments.find(segment => {
+        const parts = getArray(segment);
+        return !isString(parts[0]) && (getText(parts[2]) ?? getText(parts[3])) !== undefined;
+    }));
     const pronunciation = getText(romanization[2]);
     const sourcePronunciation = getText(romanization[3]);
     if (pronunciation) result.pronunciation = pronunciation;
@@ -189,6 +200,9 @@ export async function translate(text: string, options: TranslateOptions = {}): P
     }
 
     const hl = resolveLanguage(options.hl, to);
+    if (hl === 'auto') {
+        throw new TranslateError('The label language cannot be automatic', 400);
+    }
     const tld = validateGoogleTld(options.tld);
     const parameters = new URLSearchParams({
         client: options.client ?? 'gtx',
