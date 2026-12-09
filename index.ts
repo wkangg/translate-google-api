@@ -10,6 +10,10 @@ export interface TranslateOptions {
     raw?: boolean;
     /** Aborts the request, e.g. `AbortSignal.timeout(5000)` */
     signal?: AbortSignal;
+    /**
+     * Google domain suffix, such as `ca`, to send the request to `translate.google.<tld>`.
+     * When omitted, requests go to `translate.googleapis.com`, which allows cross-origin (browser) requests
+     */
     tld?: string;
     to?: string;
 }
@@ -203,7 +207,8 @@ export async function translate(text: string, options: TranslateOptions = {}): P
     if (hl === 'auto') {
         throw new TranslateError('The label language cannot be automatic', 400);
     }
-    const tld = validateGoogleTld(options.tld);
+    // translate.googleapis.com returns the same data as translate.google.<tld> and sends CORS headers
+    const host = options.tld === undefined ? 'translate.googleapis.com' : `translate.google.${validateGoogleTld(options.tld)}`;
     const parameters = new URLSearchParams({
         client: options.client ?? 'gtx',
         sl: from,
@@ -221,18 +226,16 @@ export async function translate(text: string, options: TranslateOptions = {}): P
         parameters.append('dt', parameter);
     }
 
-    const url = new URL(`https://translate.google.${tld}/translate_a/single`);
+    const url = new URL(`https://${host}/translate_a/single`);
     url.search = parameters.toString();
 
-    // The text goes in the body: Google rejects long query strings and body-less POSTs
+    // The text goes in the body: Google rejects long query strings and body-less POSTs.
+    // Only CORS-safelisted headers are sent, so browsers make a simple request without a preflight
     let response: Response;
     try {
         response = await fetch(url, {
             method: 'POST',
-            headers: {
-                accept: 'application/json, text/plain, */*',
-                'x-requested-with': 'XMLHttpRequest'
-            },
+            headers: { accept: 'application/json, text/plain, */*' },
             body: new URLSearchParams({ q: text }),
             signal: options.signal ?? null
         });

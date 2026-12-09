@@ -22,7 +22,7 @@ const supportedGoogleTlds = new Set([
     'ru'
 ]);
 
-export const validateGoogleTld = (value = 'com'): string => {
+export const validateGoogleTld = (value: string): string => {
     const tld = value.toLowerCase();
     if (!supportedGoogleTlds.has(tld)) {
         throw new TranslateError(`The Google Translate TLD '${value}' is not supported`, 400);

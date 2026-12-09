@@ -143,7 +143,7 @@ describe('translate', () => {
         const request = fetchMock.mock.calls
             .map(([input]) => new URL(input instanceof Request ? input.url : input))
             .find(url => url.pathname.endsWith('/translate_a/single'));
-        expect(request?.hostname).toBe('translate.google.com');
+        expect(request?.hostname).toBe('translate.googleapis.com');
         expect(request?.searchParams.get('sl')).toBe('auto');
         expect(request?.searchParams.get('tl')).toBe('en');
         expect(request?.searchParams.get('hl')).toBe('en');
@@ -412,5 +412,28 @@ describe('translate', () => {
             expect.objectContaining({ code: 400, name: 'TranslateError' })
         );
         expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    test('uses the regional Google domain when a TLD is given, including com', async () => {
+        const fetchMock = installFetch(Response.json(responseBody));
+
+        await translate('Hello', { tld: 'com' });
+
+        const [input] = fetchMock.mock.calls[0]!;
+        expect(new URL(input instanceof Request ? input.url : input).hostname).toBe('translate.google.com');
+    });
+
+    test('sends only CORS-safelisted headers so browsers skip the preflight', async () => {
+        const fetchMock = installFetch(Response.json(responseBody));
+
+        await translate('Hello');
+
+        const init = fetchMock.mock.calls[0]?.[1];
+        const headers = new Headers(init?.headers);
+        expect(Object.fromEntries(headers)).toEqual({ accept: 'application/json, text/plain, */*' });
+        expect(init?.method).toBe('POST');
+        // URLSearchParams bodies are sent as application/x-www-form-urlencoded, a safelisted content type
+        expect(init?.body).toBeInstanceOf(URLSearchParams);
+        expect(init?.credentials).toBeUndefined();
     });
 });
