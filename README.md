@@ -9,7 +9,7 @@ spelling corrections, romanizations, dictionary lookups, custom Google domains, 
 
 ## Requirements
 
-- Node.js 22 or newer, Bun, or another modern runtime with the Fetch API
+- Node.js 22 or newer, Bun, a modern browser, or another runtime with the Fetch API
 - ESM
 
 ## Install
@@ -84,7 +84,9 @@ result.definitions?.[0]?.definitions[0];
 - `options.to` (`string`, default `en`): target language name or code.
 - `options.hl` (`string`, default the target language): language for the part-of-speech labels in
   `dictionary` and `definitions`, such as `en` for `verb` and `noun`.
-- `options.tld` (`string`, default `com`): Google Translate domain suffix, such as `ca`.
+- `options.tld` (`string`): Google Translate domain suffix, such as `ca`, to send requests to
+  `translate.google.<tld>`. When omitted, requests go to `translate.googleapis.com`, which returns
+  the same data and also works in browsers.
 - `options.client` (`string`, default `gtx`): Google Translate client identifier.
 - `options.raw` (`boolean`, default `false`): return Google's response without parsing it.
 - `options.signal` (`AbortSignal`): cancels the request. If it aborts, `translate()` rejects
@@ -100,6 +102,16 @@ getCode('French'); // 'fr'
 isSupported('fr'); // true
 console.log(langs);
 ```
+
+## Using in the browser
+
+`translate()` works in browsers, web workers, and PWAs with no extra setup. By default it calls
+`translate.googleapis.com`, which allows cross-origin requests, and it sends only CORS-safelisted
+headers, so no preflight request is needed.
+
+Setting `tld` sends requests to `translate.google.<tld>` instead. Those domains send no CORS
+headers, so browsers block the response and `translate()` rejects with `'BAD_NETWORK'`.
+Leave `tld` unset in browser code.
 
 ## Errors
 
