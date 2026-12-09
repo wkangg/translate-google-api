@@ -2,7 +2,7 @@
 
 A dependency-free, fully typed client for the same translation endpoint used by
 [Google Translate](https://translate.google.com/). It supports automatic language detection,
-spelling corrections, custom Google domains, and raw responses.
+spelling corrections, romanizations, dictionary lookups, custom Google domains, and raw responses.
 
 > This is an unofficial client. For applications that require a supported service-level
 > agreement, use the official Google Cloud Translation API.
@@ -32,7 +32,18 @@ console.log(result.text); // Quelle heure est-il ?
 ```ts
 interface TranslationResult {
     text: string;
+    pronunciation?: string; // romanization of the translation
+    dictionary?: {
+        partOfSpeech: string;
+        entries: { word: string; reverseTranslations: string[]; score?: number }[];
+    }[];
+    definitions?: {
+        partOfSpeech: string;
+        definitions: { text: string; example?: string }[];
+    }[];
+    examples?: string[];
     from: {
+        pronunciation?: string; // romanization of the source text
         language: {
             iso: string;
             didYouMean?: string;
@@ -46,6 +57,19 @@ interface TranslationResult {
 }
 ```
 
+Romanizations are included when the source or target uses a non-Latin script. Dictionary entries,
+definitions, and examples are included for single words and short phrases:
+
+```ts
+const result = await translate('dance', { to: 'km', hl: 'en' });
+result.pronunciation; // 'roam'
+result.from.pronunciation; // 'dans'
+result.dictionary?.[0]; // { partOfSpeech: 'verb', entries: [{ word: 'រាម', reverseTranslations: ['dance'], score: 0.08 }] }
+result.definitions?.[0]?.definitions[0];
+// { text: 'move rhythmically to music, typically following a set sequence of steps.',
+//   example: 'their cheeks were pressed together as they danced' }
+```
+
 ## API
 
 ### `translate(text, options?)`
@@ -53,6 +77,8 @@ interface TranslationResult {
 - `text` (`string`): text to translate.
 - `options.from` (`string`, default `auto`): source language name or code.
 - `options.to` (`string`, default `en`): target language name or code.
+- `options.hl` (`string`, default the target language): language for the part-of-speech labels in
+  `dictionary` and `definitions`, such as `en` for `verb` and `noun`.
 - `options.tld` (`string`, default `com`): Google Translate domain suffix, such as `ca`.
 - `options.client` (`string`, default `gtx`): Google Translate client identifier.
 - `options.raw` (`boolean`, default `false`): return Google's response without parsing it.

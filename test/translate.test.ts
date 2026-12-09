@@ -312,4 +312,62 @@ describe('translate', () => {
         const [input] = fetchMock.mock.calls[0]!;
         expect(new URL(input instanceof Request ? input.url : input).hostname).toBe('translate.google.co.uk');
     });
+
+    test('parses romanizations, dictionary entries, definitions, and examples', async () => {
+        const body = [
+            [['រាំ', 'dance', null, null, 3], [null, null, 'roam', 'dans']],
+            [
+                ['verb', ['រាម'], [['រាម', ['dance'], null, 0.08]], 'dance', 2],
+                ['noun', ['ការរាម'], [['ការរាម', ['dance']]], 'dance', 1]
+            ],
+            'en',
+            null, null, null, null, null, null, null, null, null,
+            [['verb', [
+                ['move rhythmically to music.', 'id.1', 'they danced'],
+                ['move in a quick and lively way.', 'id.2']
+            ], 'dance', 2]],
+            [[['she met her husband at a <b>dance</b>', null, null, null, null, 'id.3']]]
+        ];
+        const fetchMock = installFetch(Response.json(body));
+
+        const result = await translate('dance', { to: 'km', hl: 'English' });
+
+        expect(result).toEqual({
+            text: 'រាំ',
+            pronunciation: 'roam',
+            dictionary: [
+                { partOfSpeech: 'verb', entries: [{ word: 'រាម', reverseTranslations: ['dance'], score: 0.08 }] },
+                { partOfSpeech: 'noun', entries: [{ word: 'ការរាម', reverseTranslations: ['dance'] }] }
+            ],
+            definitions: [{
+                partOfSpeech: 'verb',
+                definitions: [
+                    { text: 'move rhythmically to music.', example: 'they danced' },
+                    { text: 'move in a quick and lively way.' }
+                ]
+            }],
+            examples: ['she met her husband at a dance'],
+            from: {
+                pronunciation: 'dans',
+                language: { iso: 'en' },
+                text: { value: '' }
+            }
+        });
+
+        const [input] = fetchMock.mock.calls[0]!;
+        const url = new URL(input instanceof Request ? input.url : input);
+        expect(url.searchParams.get('tl')).toBe('km');
+        expect(url.searchParams.get('hl')).toBe('en');
+    });
+
+    test('rejects an unsupported label language before making a request', async () => {
+        const fetchMock = mock(() => Promise.resolve(new Response()));
+        globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+        const error = await getRejection(translate('Hello', { hl: 'Klingon' }));
+        expect(error).toEqual(
+            expect.objectContaining({ code: 400, name: 'TranslateError' })
+        );
+        expect(fetchMock).not.toHaveBeenCalled();
+    });
 });
