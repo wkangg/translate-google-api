@@ -180,7 +180,8 @@ let interrupt = () => {};
 export const speak = async (text: string, lang: string) => {
     // Stop the call that is playing: it resolves and returns
     interrupt();
-    let stopped = false;
+    // `as boolean`: `interrupt` sets it, which TypeScript can't see here
+    let stopped = false as boolean;
     for (const url of ttsUrls(text, { lang })) {
         if (stopped) return;
         audio.src = url;

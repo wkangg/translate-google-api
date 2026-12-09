@@ -49,7 +49,8 @@ export const splitText = (text: string, maxLength = TTS_MAX_LENGTH): string[] =>
     // The first position at or after `start` that doesn't begin a whitespace-only grapheme, such as ' ' or '\r\n'.
     // A space that a combining mark attaches to is kept
     const skipWhitespace = (start: number): number => {
-        while (start < text.length) {
+        // A whitespace-only grapheme starts and ends with whitespace, so most positions return at once
+        while (start < text.length && whitespace.test(text[start] ?? '')) {
             let next = start + 1;
             while (!graphemes.has(next)) next++;
             if (!/^\s+$/.test(text.slice(start, next))) return start;
@@ -59,7 +60,7 @@ export const splitText = (text: string, maxLength = TTS_MAX_LENGTH): string[] =>
     };
     // The same, backwards from `end`: the end of the chunk without trailing whitespace graphemes
     const trimWhitespace = (start: number, end: number): number => {
-        while (end > start) {
+        while (end > start && whitespace.test(text[end - 1] ?? '')) {
             let previous = end - 1;
             while (!graphemes.has(previous)) previous--;
             if (!/^\s+$/.test(text.slice(previous, end))) return end;

@@ -25,7 +25,7 @@ export interface TtsOptions extends TtsUrlOptions {
  * Each URL returns `audio/mpeg`. Google returns HTTP 404 when the request has a `Referer` header and sends no CORS headers,
  * so browsers must play the URLs through `<audio>` elements, in order, on a page with `<meta name="referrer" content="no-referrer">`
  *
- * @param text - The text to speak. Longer text is split at sentence punctuation, then whitespace, then word or grapheme boundaries
+ * @param text - The text to speak. Longer text is split at sentence punctuation, then clause punctuation, then whitespace, then word or grapheme boundaries
  * @param options - Language, speed, and regional domain
  * @returns The URLs in playback order, or an empty array when the text is blank
  * @throws `TranslateError` if the language or TLD is unsupported
