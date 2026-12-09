@@ -96,13 +96,20 @@ describe('translate', () => {
         expect(fetchMock).not.toHaveBeenCalled();
     });
 
-    test('reports HTTP failures with a typed error', async () => {
-        installFetch(new Response('unavailable', { status: 503 }));
+    test('reports HTTP failures with a typed error and cancels the body', async () => {
+        let wasCancelled = false;
+        const body = new ReadableStream({
+            cancel: () => {
+                wasCancelled = true;
+            }
+        });
+        installFetch(new Response(body, { status: 503 }));
 
         const error = await getRejection(translate('Hello'));
         expect(error).toEqual(
             expect.objectContaining({ code: 'BAD_RESPONSE', name: 'TranslateError' })
         );
+        expect(wasCancelled).toBe(true);
     });
 
     test('reports JSON decoding failures with a typed error', async () => {

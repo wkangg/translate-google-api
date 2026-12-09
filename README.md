@@ -2,7 +2,8 @@
 
 A dependency-free, fully typed client for the same translation endpoint used by
 [Google Translate](https://translate.google.com/). It supports automatic language detection,
-spelling corrections, romanizations, dictionary lookups, custom Google domains, and raw responses.
+spelling corrections, romanizations, dictionary lookups, text-to-speech, custom Google domains,
+and raw responses.
 
 > This is an unofficial client. For applications that require a supported service-level
 > agreement, use the official Google Cloud Translation API.
@@ -10,6 +11,7 @@ spelling corrections, romanizations, dictionary lookups, custom Google domains, 
 ## Requirements
 
 - Node.js 22 or newer, Bun, a modern browser, or another runtime with the Fetch API
+- Text-to-speech also needs `Intl.Segmenter`, which all of the above have
 - ESM
 
 ## Install
@@ -113,17 +115,109 @@ Setting `tld` sends requests to `translate.google.<tld>` instead. Those domains 
 headers, so browsers block the response and `translate()` rejects with `'BAD_NETWORK'`.
 Leave `tld` unset in browser code.
 
+## Text-to-speech
+
+`ttsUrls(text, options)` builds Google Translate text-to-speech URLs. Each URL returns MP3 audio
+(`audio/mpeg`). Google accepts at most 200 characters per request, so longer text is split into
+several URLs. It splits after sentence punctuation where it can (including the Khmer `។`), then
+after commas, then at spaces, then at word boundaries, and never inside a grapheme cluster. Word
+boundaries come from `Intl.Segmenter`, so text without spaces, such as Khmer, Thai, or Chinese,
+still splits between words.
+
+```ts
+import { ttsUrls } from '@william5553/translate-google-api';
+
+const urls = ttsUrls('ខ្ញុំស្រឡាញ់អ្នក', { lang: 'km' });
+// ['https://translate.googleapis.com/translate_tts?ie=UTF-8&tl=km&client=tw-ob&q=...']
+```
+
+- `options.lang` (required): the language to speak, as a name or code. `auto` is rejected.
+- `options.slow` (`boolean`, default `false`): speak slowly, like the turtle button on Google Translate.
+- `options.tld` (`string`): send requests to `translate.google.<tld>` instead of
+  `translate.googleapis.com`. Text-to-speech doesn't work on `translate.google.cn`.
+
+Blank text returns an empty array. `ttsUrls()` makes no requests. It throws a `TranslateError`
+with code `400` for an unsupported language or domain. Google has voices for only some
+languages: for the others (for example Abkhaz, `ab`), the URL fails when it is requested, so
+`<audio>` fires `error` and `tts()` rejects with `'BAD_RESPONSE'`.
+
+In Node.js and Bun, `tts(text, options)` downloads the audio for you. It fetches every chunk in
+order and resolves to one `Uint8Array` of MP3 audio. Google's MP3 responses can be concatenated
+directly. It also takes `options.signal`.
+
+```ts
+import { writeFile } from 'node:fs/promises';
+import { tts } from '@william5553/translate-google-api';
+
+await writeFile('hello.mp3', await tts('Hello, how are you?', { lang: 'en' }));
+```
+
+### Playing speech in the browser
+
+The text-to-speech endpoint sends no CORS headers, so browsers can't `fetch()` the audio, and
+`tts()` doesn't work there. Instead, play the URLs from `ttsUrls()` with `<audio>` elements, one
+after another.
+
+Google returns **404 when the request has a `Referer` header**, so the page must not send one. Add
+this to the page's `<head>`, or send the `Referrer-Policy: no-referrer` response header:
+
+```html
+<meta name="referrer" content="no-referrer">
+```
+
+`<audio>` elements have no `referrerPolicy` attribute of their own, so the page-wide policy is
+required. If the PWA has a service worker that fetches these URLs itself, it must pass
+`event.request` through unchanged, because a new request made from just the URL can send a `Referer`.
+Then play the chunks in order:
+
+```ts
+import { ttsUrls } from '@william5553/translate-google-api';
+
+// One element for every chunk: once a tap has started it, mobile browsers let it keep playing
+const audio = new Audio();
+let interrupt = () => {};
+
+export const speak = async (text: string, lang: string) => {
+    // Stop the call that is playing: it resolves and returns
+    interrupt();
+    // `as boolean`: `interrupt` sets it, which TypeScript can't see here
+    let stopped = false as boolean;
+    for (const url of ttsUrls(text, { lang })) {
+        if (stopped) return;
+        audio.src = url;
+        await new Promise<void>((resolve, reject) => {
+            interrupt = () => {
+                stopped = true;
+                // Resolving doesn't stop the sound, e.g. when the new call has blank text
+                audio.pause();
+                resolve();
+            };
+            audio.onended = () => resolve();
+            audio.onerror = () => reject(new Error(`Could not play ${url}`));
+            audio.play().catch(reject);
+        });
+    }
+};
+```
+
+Call `speak()` from a user gesture, such as a click, because browsers block audio autoplay.
+
+Text-to-speech uses an unofficial, undocumented Google endpoint, so it can change, break, or be
+rate-limited without notice. It only works online: every chunk is generated by Google when it is
+requested.
+
 ## Errors
 
-`translate()` rejects with a `TranslateError` when an input is unsupported or the request fails.
+`translate()` and `tts()` reject with a `TranslateError` when an input is unsupported or a request
+fails (`ttsUrls()` throws one for an unsupported input).
 Its `code` is:
 
 - `400`: an unsupported language or Google domain, checked before any request is sent.
 - `'BAD_NETWORK'`: Google Translate could not be reached. The original error is in `cause`.
 - `'BAD_RESPONSE'`: Google returned an HTTP error (for example when rate limited), invalid JSON,
-  or a response that could not be parsed.
+  a response that could not be parsed, or (for `tts()`) a response that isn't audio.
 
-If `options.signal` aborts, `translate()` rejects with the signal's reason instead, which is not a
+If `options.signal` aborts, `translate()` or `tts()` rejects with the signal's reason instead, which is not a
 `TranslateError`. For example, `AbortSignal.timeout()` rejects with a `TimeoutError` `DOMException`.
 
 ```ts
