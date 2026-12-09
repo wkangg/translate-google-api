@@ -64,7 +64,8 @@ describe('splitText', () => {
     });
 
     test('cuts a cluster longer than the limit without splitting a surrogate pair', () => {
-        const cluster = '😀\u{200D}'.repeat(67) + '😀';
+        // One grapheme (a letter and combining marks outside the BMP) with a high surrogate at index 199
+        const cluster = 'a' + '\u{1D167}'.repeat(150);
         const chunks = splitText(cluster);
         expect(chunks.join('')).toBe(cluster);
         for (const chunk of chunks) {
@@ -76,6 +77,8 @@ describe('splitText', () => {
     test('drops whitespace between chunks without detaching a combining mark', () => {
         expect(splitText('a'.repeat(199) + ' \u{301}b')).toEqual(['a'.repeat(199), ' \u{301}b']);
         expect(splitText('a'.repeat(199) + '\r\n\r\nb')).toEqual(['a'.repeat(199), 'b']);
+        // U+0600 joins the following space into one grapheme, so that space stays
+        expect(splitText('a'.repeat(198) + '\u{600} b')).toEqual(['a'.repeat(198) + '\u{600} ', 'b']);
     });
 
     test('cuts after a line break even when the next line has no space before it', () => {

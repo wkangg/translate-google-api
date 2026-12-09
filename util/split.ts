@@ -57,13 +57,23 @@ export const splitText = (text: string, maxLength = TTS_MAX_LENGTH): string[] =>
         }
         return start;
     };
+    // The same, backwards from `end`: the end of the chunk without trailing whitespace graphemes
+    const trimWhitespace = (start: number, end: number): number => {
+        while (end > start) {
+            let previous = end - 1;
+            while (!graphemes.has(previous)) previous--;
+            if (!/^\s+$/.test(text.slice(previous, end))) return end;
+            end = previous;
+        }
+        return end;
+    };
 
     const chunks: string[] = [];
     let start = 0;
     while (start < text.length) {
         start = skipWhitespace(start);
         if (text.length - start <= maxLength) {
-            chunks.push(text.slice(start));
+            chunks.push(text.slice(start, trimWhitespace(start, text.length)));
             break;
         }
 
@@ -71,9 +81,9 @@ export const splitText = (text: string, maxLength = TTS_MAX_LENGTH): string[] =>
         // A single grapheme cluster longer than maxLength is cut anyway, but not inside a surrogate pair
         const cut = findCut(start, end) ?? (isSurrogatePair(text, end - 1) && maxLength > 1 ? end - 1 : end);
 
-        chunks.push(text.slice(start, cut));
+        chunks.push(text.slice(start, trimWhitespace(start, cut)));
         start = cut;
     }
 
-    return chunks.map(chunk => chunk.trimEnd()).filter(chunk => chunk !== '');
+    return chunks.filter(chunk => chunk !== '');
 };
